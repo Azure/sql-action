@@ -135,16 +135,13 @@ describe('AzureSqlAction tests', () => {
             await action.execute();
     
             expect(execSpy).toHaveBeenCalledTimes(1);
-            expect(execSpy).toHaveBeenCalledWith(`"${sqlcmdExe}" ${expectedSqlCmdCall}`);
-
-            // Except for AAD default, password/client secret should be set as SqlCmdPassword environment variable
-            if (inputs.connectionConfig.FormattedAuthentication !== 'activedirectorydefault') {
-                expect(exportVariableSpy).toHaveBeenCalledTimes(1);
-                expect(exportVariableSpy).toHaveBeenCalledWith(Constants.sqlcmdPasswordEnvVarName, "placeholder");
-            }
-            else {
-                expect(exportVariableSpy).not.toHaveBeenCalled();
-            }
+            expect(execSpy).toHaveBeenCalledWith(`"${sqlcmdExe}" ${expectedSqlCmdCall}`, [], expect.any(Object));
+            expect(exportVariableSpy).not.toHaveBeenCalled();
+            const env = execSpy.mock.calls[0][2]!.env!;
+            expect(env).not.toBe(process.env);
+            expect(env[Constants.sqlcmdPasswordEnvVarName]).toBe(
+                testCase === 'AAD default' ? process.env[Constants.sqlcmdPasswordEnvVarName] : 'placeholder'
+            );
         })
     });
 
@@ -161,12 +158,10 @@ describe('AzureSqlAction tests', () => {
             const sqlcmdExe = process.platform === 'win32' ? 'sqlcmd.exe' : 'sqlcmd';
     
             const execSpy = jest.spyOn(exec, 'exec').mockResolvedValue(0);
-            const exportVariableSpy = jest.spyOn(core, 'exportVariable').mockReturnValue();
-    
             await action.execute();
     
             expect(execSpy).toHaveBeenCalledTimes(1);
-            expect(execSpy).toHaveBeenCalledWith(`"${sqlcmdExe}" ${expectedSqlCmdCall}`);
+            expect(execSpy).toHaveBeenCalledWith(`"${sqlcmdExe}" ${expectedSqlCmdCall}`, [], expect.any(Object));
         })
     });
 

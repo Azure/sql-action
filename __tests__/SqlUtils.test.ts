@@ -1,3 +1,4 @@
+import * as core from "@actions/core";
 import * as exec from "@actions/exec";
 import SqlUtils from "../src/SqlUtils";
 import SqlConnectionConfig from '../src/SqlConnectionConfig';
@@ -43,11 +44,17 @@ describe('SqlUtils tests', () => {
     });
 
     it('detectIPAddress should retry connection with DB if master connection fails', async () => {
-        // Mock failure on first call and success on subsequent
+        const originalPassword = process.env.SQLCMDPASSWORD;
+        const exportSpy = jest.spyOn(core, 'exportVariable').mockReturnValue();
         const execSpy = jest.spyOn(exec, 'exec').mockRejectedValueOnce(1).mockResolvedValue(0);
 
         const ipAddress = await SqlUtils.detectIPAddress(getConnectionConfig());
 
+        expect(exportSpy).not.toHaveBeenCalled();
+        expect(process.env.SQLCMDPASSWORD).toBe(originalPassword);
+        for (const [, , options] of execSpy.mock.calls) {
+            expect(options!.env!.SQLCMDPASSWORD).toBe('placeholder');
+        }
         expect(execSpy).toHaveBeenCalledTimes(2);
         expect(ipAddress).toBe('');
     });

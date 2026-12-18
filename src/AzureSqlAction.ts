@@ -109,13 +109,13 @@ export default class AzureSqlAction {
     private async _executeSqlFile(inputs: IActionInputs) {
         core.debug('Begin executing sql script');
 
-        let sqlcmdCall = SqlUtils.buildSqlCmdCallWithConnectionInfo(inputs.connectionConfig);
-        sqlcmdCall += ` -i "${inputs.filePath}"`;
+        const { command, env } = SqlUtils.buildSqlCmdCallWithConnectionInfo(inputs.connectionConfig);
+        let sqlcmdCall = `${command} -i "${inputs.filePath}"`;
         if (!!inputs.additionalArguments) {
             sqlcmdCall += ` ${inputs.additionalArguments}`;
         }
 
-        await exec.exec(sqlcmdCall);
+        await exec.exec(sqlcmdCall, [], { env });
         
         console.log(`Successfully executed SQL file on target database.`);
     }

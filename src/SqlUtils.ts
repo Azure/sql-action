@@ -57,9 +57,10 @@ export default class SqlUtils {
         let sqlCmdError = '';
         try {
             core.debug(`Validating if client has access to '${database}' on '${config.Server}'.`);
-            let sqlCmdCall = this.buildSqlCmdCallWithConnectionInfo(config, database);
-            sqlCmdCall += ` -Q "SELECT 'Validating connection from GitHub SQL Action'"`;
+            const { command, env } = this.buildSqlCmdCallWithConnectionInfo(config, database);
+            const sqlCmdCall = `${command} -Q "SELECT 'Validating connection from GitHub SQL Action'"`;
             await exec.exec(sqlCmdCall, [], {
+                env,
                 silent: true,
                 listeners: {
                     stderr: (data: Buffer) => sqlCmdError += data.toString(),
@@ -102,9 +103,9 @@ export default class SqlUtils {
      * Builds the beginning of a sqlcmd command populated with the connection settings.
      * @param connectionConfig The connection settings to be used for this sqlcmd call.
      * @param database The database to connect to. If not specified, defaults to the database in the connection settings.
-     * @returns A partial sqlcmd command with connection and authentication settings.
+     * @returns A partial sqlcmd command and its child-process environment.
      */
-    public static buildSqlCmdCallWithConnectionInfo(connectionConfig: SqlConnectionConfig, database?: string): string {
+    public static buildSqlCmdCallWithConnectionInfo(connectionConfig: SqlConnectionConfig, database?: string) {
         // sqlcmd should be added to PATH already, we just need to see if need to add ".exe" for Windows
         let sqlCmdPath: string;
         switch (process.platform) {
@@ -131,7 +132,6 @@ export default class SqlUtils {
             case 'sqlpassword':
                 // No authentication type defaults SQL login
                 sqlcmdCall += ` -U "${connectionConfig.UserId}"`;
-                core.exportVariable(Constants.sqlcmdPasswordEnvVarName, connectionConfig.Password);
                 break;
 
             case 'activedirectorydefault':
@@ -140,19 +140,26 @@ export default class SqlUtils {
 
             case 'activedirectorypassword':
                 sqlcmdCall += ` --authentication-method=ActiveDirectoryPassword -U "${connectionConfig.UserId}"`;
-                core.exportVariable(Constants.sqlcmdPasswordEnvVarName, connectionConfig.Password);
                 break;
 
             case 'activedirectoryserviceprincipal':
                 sqlcmdCall += ` --authentication-method=ActiveDirectoryServicePrincipal -U "${connectionConfig.UserId}"`;
-                core.exportVariable(Constants.sqlcmdPasswordEnvVarName, connectionConfig.Password);
                 break;
 
             default:
                 throw new Error(`Authentication type ${connectionConfig.FormattedAuthentication} is not supported.`);
         }
 
-        return sqlcmdCall;
+        const env: Record<string, string> = {};
+        for (const [key, value] of Object.entries(process.env)) {
+            if (value !== undefined) {
+                env[key] = value;
+            }
+        }
+        if (connectionConfig.FormattedAuthentication !== 'activedirectorydefault' && connectionConfig.Password) {
+            env[Constants.sqlcmdPasswordEnvVarName] = connectionConfig.Password;
+        }
+        return { command: sqlcmdCall, env };
     }
 
 }
