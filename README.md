@@ -157,6 +157,8 @@ sql-action supports passing arguments to SqlPackage, go-sqlcmd, and dotnet build
 - **go-sqlcmd**: go-sqlcmd parameters are passed to the go-sqlcmd utility from the `arguments` property. This enables SQLCMD variables `-v` to be passed  to scripts as seen in the [go-sqlcmd documentation](https://learn.microsoft.com/sql/tools/sqlcmd/sqlcmd-utility?tabs=go%2Cwindows). Note: sql-action uses go-sqlcmd for SQL script deployments, which contains some breaking changes from the ODBC-based sqlcmd utility.
 - **dotnet build**: dotnet build options are passed to the SQL project build step from the `build-arguments` property. More information on options is available in the [dotnet build documentation](https://docs.microsoft.com/dotnet/core/tools/dotnet-build#options).
 
+Use double quotes for argument values that contain spaces, for example `arguments: '-v DbName="My Database"'` or `build-arguments: '--output "build output"'`. File paths supplied through `path` are passed as individual values; do not add shell quoting to the input itself.
+
 ### Environments
 
 sql-action is supported on both Windows and Linux environments.  The [default images](https://github.com/actions/virtual-environments) include the prerequisites:

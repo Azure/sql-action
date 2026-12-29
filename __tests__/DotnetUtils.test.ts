@@ -12,7 +12,7 @@ describe('DotnetUtils tests', () => {
             '-o': 'C:\\test\\',
             '--configuration': `'Debug'`,
             '--verbose': undefined,
-            '--test': `"test value"`
+            '--test': 'test value'
         });
     });
 
@@ -25,10 +25,16 @@ describe('DotnetUtils tests', () => {
         expect(await DotnetUtils.findArgument(parsedArgs, '--output', '-o')).toEqual('C:\\test\\');
         expect(await DotnetUtils.findArgument(parsedArgs, '--configuration', '-c')).toEqual(`'Debug'`);
         expect(await DotnetUtils.findArgument(parsedArgs, '--verbose')).toEqual(undefined);
-        expect(await DotnetUtils.findArgument(parsedArgs, '--test')).toEqual(`"test value"`);
+        expect(await DotnetUtils.findArgument(parsedArgs, '--test')).toEqual('test value');
 
         // Edge case
         expect(await DotnetUtils.findArgument({}, '')).toEqual(undefined);
+    });
+
+    it('parses quoted output paths and equals-style options', async () => {
+        const parsed = await DotnetUtils.parseCommandArguments('--output "output with spaces" --configuration="Release Candidate"');
+        expect(await DotnetUtils.findArgument(parsed, '--output', '-o')).toBe('output with spaces');
+        expect(await DotnetUtils.findArgument(parsed, '--configuration', '-c')).toBe('Release Candidate');
     });
 
 });

@@ -59,6 +59,16 @@ describe('SqlConnectionConfig tests', () => {
         expect(setSecretSpy).toHaveBeenCalledWith('placeholder');
     });
 
+    it('masks both parsed and encoded forms of quoted secrets', () => {
+        const setSecretSpy = jest.spyOn(core, 'setSecret');
+        new SqlConnectionConfig('Server=test1.database.windows.net;Database=testdb;UID="user""name";PWD="a;b""c"');
+
+        expect(setSecretSpy).toHaveBeenCalledWith('user"name');
+        expect(setSecretSpy).toHaveBeenCalledWith('user""name');
+        expect(setSecretSpy).toHaveBeenCalledWith('a;b"c');
+        expect(setSecretSpy).toHaveBeenCalledWith('a;b""c');
+    });
+
     describe('parse authentication in connection strings', () => {
         // For ease of testing, all user/client IDs will be 'user' and password/secrets will be 'placeholder'
         const connectionStrings = [

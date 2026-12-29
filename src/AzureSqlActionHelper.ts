@@ -6,6 +6,7 @@ import * as glob from 'glob';
 import winreg from 'winreg';
 import * as semver from 'semver';
 import { SqlPackageAction, IDacpacActionInputs } from './AzureSqlAction';
+import { quoteToolPath } from './CommandLineUtils';
 
 const IS_WINDOWS = process.platform === 'win32';
 const IS_LINUX = process.platform === 'linux';
@@ -191,7 +192,7 @@ export default class AzureSqlActionHelper {
      */
     private static async _getSqlPackageExecutableVersion(sqlPackagePath: string): Promise<semver.SemVer> {
         let versionOutput = '';
-        await exec.exec(`"${sqlPackagePath}"`, ['/version'], {
+        await exec.exec(quoteToolPath(sqlPackagePath), ['/version'], {
             listeners: {
                 stdout: (data: Buffer) => versionOutput += data.toString()
             }
