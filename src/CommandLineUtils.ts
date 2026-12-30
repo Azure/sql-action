@@ -1,13 +1,12 @@
 import * as path from 'path';
+import { ExecOptions } from '@actions/exec/lib/interfaces';
+import { ToolRunner } from '@actions/exec/lib/toolrunner';
 
 /**
- * Quotes an executable path for @actions/exec, which tokenizes the command name as well as the arguments.
+ * Executes an executable path without tokenizing it as a command line.
  */
-export function quoteToolPath(toolPath: string): string {
-    if (!/[\s"]/.test(toolPath)) {
-        return toolPath;
-    }
-    return `"${toolPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+export function execTool(toolPath: string, args: string[], options?: ExecOptions): Promise<number> {
+    return new ToolRunner(toolPath, args, options).exec();
 }
 
 /**

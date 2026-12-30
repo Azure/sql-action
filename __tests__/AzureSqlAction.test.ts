@@ -2,17 +2,21 @@ import * as path from 'path';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 import { argStringToArray } from '@actions/exec/lib/toolrunner';
+import * as commandLine from '../src/CommandLineUtils';
 import AzureSqlAction, { IBuildAndPublishInputs, IDacpacActionInputs, ActionType, SqlPackageAction, IActionInputs } from "../src/AzureSqlAction";
 import AzureSqlActionHelper from "../src/AzureSqlActionHelper";
 import DotnetUtils from '../src/DotnetUtils';
 import SqlConnectionConfig from '../src/SqlConnectionConfig';
 import Constants from '../src/Constants';
 
-describe('AzureSqlAction tests', () => {
-    afterEach(() => {
-        jest.restoreAllMocks();
-    });
+beforeEach(() => {
+    jest.spyOn(commandLine, 'execTool').mockImplementation((command, args, options) =>
+        options === undefined ? exec.exec(command, args) : exec.exec(command, args, options));
+});
 
+afterEach(() => jest.restoreAllMocks());
+
+describe('AzureSqlAction tests', () => {
     describe('validate sqlpackage calls for DacpacAction', () => {
         const inputs = [
             ['Publish', '/TargetTimeout:20'],

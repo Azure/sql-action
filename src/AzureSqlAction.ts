@@ -6,7 +6,7 @@ import { argStringToArray } from '@actions/exec/lib/toolrunner';
 import uuidV4 from 'uuid/v4';
 
 import AzureSqlActionHelper from './AzureSqlActionHelper';
-import { literalFilePath, quoteToolPath, sqlcmdInputFile } from './CommandLineUtils';
+import { execTool, literalFilePath, sqlcmdInputFile } from './CommandLineUtils';
 import DotnetUtils from './DotnetUtils';
 import Constants from './Constants';
 import SqlConnectionConfig from './SqlConnectionConfig';
@@ -103,7 +103,7 @@ export default class AzureSqlAction {
         let sqlPackagePath = await AzureSqlActionHelper.getSqlPackagePath(inputs);
         const args = this._getSqlPackageArguments(inputs);
 
-        await exec.exec(quoteToolPath(sqlPackagePath), args);
+        await execTool(sqlPackagePath, args);
 
         console.log(`Successfully executed action ${SqlPackageAction[inputs.sqlpackageAction]} on target database.`);
     }

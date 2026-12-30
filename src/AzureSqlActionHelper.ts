@@ -1,12 +1,11 @@
 import * as core from '@actions/core';
-import * as exec from '@actions/exec';
 import * as path from "path";
 import * as fs from 'fs';
 import * as glob from 'glob';
 import winreg from 'winreg';
 import * as semver from 'semver';
 import { SqlPackageAction, IDacpacActionInputs } from './AzureSqlAction';
-import { quoteToolPath } from './CommandLineUtils';
+import { execTool } from './CommandLineUtils';
 
 const IS_WINDOWS = process.platform === 'win32';
 const IS_LINUX = process.platform === 'linux';
@@ -192,7 +191,7 @@ export default class AzureSqlActionHelper {
      */
     private static async _getSqlPackageExecutableVersion(sqlPackagePath: string): Promise<semver.SemVer> {
         let versionOutput = '';
-        await exec.exec(quoteToolPath(sqlPackagePath), ['/version'], {
+        await execTool(sqlPackagePath, ['/version'], {
             listeners: {
                 stdout: (data: Buffer) => versionOutput += data.toString()
             }
@@ -296,7 +295,7 @@ export default class AzureSqlActionHelper {
         let vswherePath = path.join(process.env['ProgramFiles(x86)'] as string, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
         let stdout = '';
         try {
-            await exec.exec(`"${vswherePath}"`, ['-latest', '-format', 'json'], {
+            await execTool(vswherePath, ['-latest', '-format', 'json'], {
                 silent: true, 
                 listeners: {
                     stdout: (data: Buffer) => stdout += data.toString()
