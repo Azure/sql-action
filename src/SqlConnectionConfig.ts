@@ -150,8 +150,9 @@ export default class SqlConnectionConfig {
         for (const secret of Array.from(secrets)) {
             if (secret) {
                 core.setSecret(secret);
-                if (secret.includes('"')) {
-                    core.setSecret(secret.replace(/"/g, '\\"'));
+                if (secret.includes('"') || secret.includes('\\')) {
+                    core.setSecret(secret.replace(/\\+(?=")|"/g, match => match === '"' ? '\\"' : match + match));
+                    core.setSecret(secret.replace(/[\\"]/g, '\\$&'));
                 }
             }
         }

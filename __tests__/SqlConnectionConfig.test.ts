@@ -79,6 +79,18 @@ describe('SqlConnectionConfig tests', () => {
         expect(setSecretSpy).toHaveBeenCalledWith('a\\"b;c');
     });
 
+    it('masks backslashes and command-quoted backslashes before quotes', () => {
+        const raw = `Server=test1.database.windows.net;Database=testdb;User ID=user;Password='a\\b"c'`;
+        const setSecretSpy = jest.spyOn(core, 'setSecret');
+        new SqlConnectionConfig(raw);
+        expect(setSecretSpy).toHaveBeenCalledWith('a\\b"c');
+        expect(setSecretSpy).toHaveBeenCalledWith('a\\b\\"c');
+        expect(setSecretSpy).toHaveBeenCalledWith('a\\\\b\\"c');
+
+        new SqlConnectionConfig(`Server=test1.database.windows.net;Database=testdb;User ID=user;Password='a\\"c'`);
+        expect(setSecretSpy).toHaveBeenCalledWith('a\\\\\\"c');
+    });
+
     describe('parse authentication in connection strings', () => {
         // For ease of testing, all user/client IDs will be 'user' and password/secrets will be 'placeholder'
         const connectionStrings = [
