@@ -123,6 +123,8 @@ export default class SqlConnectionConfig {
      */
     private _maskSecrets(): void {
         const secrets = new Set<string>();
+        secrets.add(this._rawConnectionString);
+        secrets.add(this.EscapedConnectionString);
         // User ID could be client ID in some authentication types
         if (this.UserId) {
             secrets.add(this.UserId);
@@ -145,9 +147,12 @@ export default class SqlConnectionConfig {
                 }
             }
         }
-        for (const secret of secrets) {
+        for (const secret of Array.from(secrets)) {
             if (secret) {
                 core.setSecret(secret);
+                if (secret.includes('"')) {
+                    core.setSecret(secret.replace(/"/g, '\\"'));
+                }
             }
         }
     }

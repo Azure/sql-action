@@ -77,6 +77,28 @@ describe('SqlUtils tests', () => {
         expect(error!.message).toMatch('Failed to add firewall rule. Unable to detect client IP Address.');
         expect(execSpy).toHaveBeenCalledTimes(2);
     });
+
+    it('only extracts a valid IPv4 address from an Azure SQL firewall denial', () => {
+        const parse = Reflect.get(SqlUtils, 'parseErrorForIpAddress').bind(SqlUtils) as (error: string) => string | undefined;
+        expect(parse("Cannot open server 'sample' requested by the login. Client with IP address '203.0.113.42' is not allowed to access the server.")).toBe('203.0.113.42');
+        expect(parse("Client with IP address '1.2.3.4' is not allowed to access the server.")).toBe('1.2.3.4');
+        expect(parse("Client with IP address '0.0.0.0' is not allowed to access the server.")).toBeUndefined();
+        expect(parse("Client with IP address '999.2.3.4' is not allowed to access the server.")).toBeUndefined();
+        expect(parse("Client with IP address '1.2.3.256' is not allowed to access the server.")).toBeUndefined();
+        expect(parse("dial tcp 0.0.0.0:1433: connect: connection refused")).toBeUndefined();
+        expect(parse("SQL Server version 17.0.1000.7; upstream 1.2.3.4")).toBeUndefined();
+        expect(parse("1.2.3.4: authentication failed")).toBeUndefined();
+    });
+
+    it('does not treat unrelated output as a firewall denial', async () => {
+        const execSpy = jest.spyOn(exec, 'exec').mockImplementation((_commandLine, _args, options) => {
+            options!.listeners!.stderr!(Buffer.from('dial tcp 0.0.0.0:1433: connect: connection refused'));
+            return Promise.reject(1);
+        });
+
+        await expect(SqlUtils.detectIPAddress(getConnectionConfig())).rejects.toThrow('Unable to detect client IP Address.');
+        expect(execSpy).toHaveBeenCalledTimes(2);
+    });
 });
 
 function getConnectionConfig(): SqlConnectionConfig {

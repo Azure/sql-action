@@ -43,7 +43,7 @@ describe('AzureSqlAction tests', () => {
                 expectedArgs.push(`/SourceFile:${inputs.filePath}`);
             }
             expectedArgs.push(...argStringToArray(sqlpackageArgs));
-            expect(execSpy).toHaveBeenCalledWith('SqlPackage.exe', expectedArgs);
+            expect(execSpy).toHaveBeenCalledWith('SqlPackage.exe', expectedArgs, expect.objectContaining({ silent: true }));
         });
     });
 
@@ -118,6 +118,18 @@ describe('AzureSqlAction tests', () => {
 
         expect(await action.execute().catch(() => null)).rejects;
         expect(getSqlPackagePathSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('suppresses raw SqlPackage command logging while forwarding its output', async () => {
+        const inputs = getInputs(ActionType.DacpacAction) as IDacpacActionInputs;
+        jest.spyOn(AzureSqlActionHelper, 'getSqlPackagePath').mockResolvedValue('SqlPackage.exe');
+        const execSpy = jest.spyOn(exec, 'exec').mockResolvedValue(0);
+        await new AzureSqlAction(inputs).execute();
+
+        const options = execSpy.mock.calls[0][2]!;
+        expect(options.silent).toBe(true);
+        expect(options.listeners?.stdout).toEqual(expect.any(Function));
+        expect(options.listeners?.stderr).toEqual(expect.any(Function));
     });
 
     describe('sql script action tests for different auth types', () => {
@@ -209,7 +221,7 @@ describe('AzureSqlAction tests', () => {
                 expectedArgs.push(`/SourceFile:${expectedDacpac}`);
             }
             expectedArgs.push(...argStringToArray(sqlpackageArgs));
-            expect(execSpy).toHaveBeenNthCalledWith(2, 'SqlPackage.exe', expectedArgs);
+            expect(execSpy).toHaveBeenNthCalledWith(2, 'SqlPackage.exe', expectedArgs, expect.objectContaining({ silent: true }));
         });
     });
 
@@ -271,7 +283,7 @@ describe('validate connection string escaping in sqlpackage commands', () => {
 
         expect(getSqlPackagePathSpy).toHaveBeenCalled();
         expect(inputs.connectionConfig.EscapedConnectionString).toBe(escapedConnectionString);
-        expect(execSpy).toHaveBeenCalledWith('SqlPackage.exe', ['/Action:Publish', `/TargetConnectionString:${inputConnectionString}`, '/SourceFile:./TestPackage.dacpac', '/TargetTimeout:20']);
+        expect(execSpy).toHaveBeenCalledWith('SqlPackage.exe', ['/Action:Publish', `/TargetConnectionString:${inputConnectionString}`, '/SourceFile:./TestPackage.dacpac', '/TargetTimeout:20'], expect.objectContaining({ silent: true }));
     });
 });
 

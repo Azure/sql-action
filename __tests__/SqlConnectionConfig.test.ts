@@ -69,6 +69,16 @@ describe('SqlConnectionConfig tests', () => {
         expect(setSecretSpy).toHaveBeenCalledWith('a;b""c');
     });
 
+    it('masks complete raw and legacy-escaped connection strings as well as command quoting', () => {
+        const raw = `Server=test1.database.windows.net;Database=testdb;User ID=user;Password='a"b;c'`;
+        const setSecretSpy = jest.spyOn(core, 'setSecret');
+        const config = new SqlConnectionConfig(raw);
+
+        expect(setSecretSpy).toHaveBeenCalledWith(raw);
+        expect(setSecretSpy).toHaveBeenCalledWith(config.EscapedConnectionString);
+        expect(setSecretSpy).toHaveBeenCalledWith('a\\"b;c');
+    });
+
     describe('parse authentication in connection strings', () => {
         // For ease of testing, all user/client IDs will be 'user' and password/secrets will be 'placeholder'
         const connectionStrings = [

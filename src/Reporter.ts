@@ -126,7 +126,9 @@ export default class Reporter {
      * covered by GitHub secret masking.
      */
     private static _redactSecrets(args?: string): string | undefined {
-        if (args && /password|pwd|secret|token/i.test(args)) {
+        const secretOption = /password|pwd|secret|token|(?:^|[\s/;?&])(?:at|tp|sp|tcs|scs)(?::|=)|(?:^|[?&;\s/:])(?:(?:target|source)connectionstring|storageaccountkey|accountkey|sharedaccesssignature|sig|sas|accesskey|access[_-]?token|api[_-]?key|authorization|credential)(?=\s*[:=])/i;
+        const sqlcmdPassword = /(?:^|\s)-P(?:\s|=|[^\s-])/;
+        if (args && (secretOption.test(args) || sqlcmdPassword.test(args))) {
             return '[redacted]';
         }
         return args;

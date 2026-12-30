@@ -95,6 +95,27 @@ describe('Reporter tests', () => {
         expect(markdown).not.toContain('hunter2');
     });
 
+    it('redacts short SqlPackage and sqlcmd credential flags in both public surfaces', async () => {
+        mockInputs({ summary: 'true', 'comment-pr': 'auto', 'github-token': 'token' });
+        const octokit = mockOctokit([]);
+        for (const option of ['/at:BENIGN_MARKER', '/tp:BENIGN_MARKER', '/sp:BENIGN_MARKER', '/tcs:BENIGN_MARKER', '/scs:BENIGN_MARKER', '-P BENIGN_MARKER', '-PBENIGN_MARKER', '/TargetConnectionString:Server=test;AccountKey=BENIGN_MARKER', '/p:StorageAccountKey=BENIGN_MARKER', 'https://example.test/?sig=BENIGN_MARKER', 'SharedAccessSignature=BENIGN_MARKER']) {
+            await Reporter.report({ ...inputs, additionalArguments: option }, {});
+            const markdown = (core.summary.addRaw as jest.Mock).mock.calls.slice(-1)[0][0];
+            expect(markdown).toContain('[redacted]');
+            expect(markdown).not.toContain('BENIGN_MARKER');
+        }
+        const comment = octokit.rest.issues.createComment.mock.calls[0][0].body;
+        expect(comment).not.toContain('BENIGN_MARKER');
+    });
+
+    it('preserves safe options and non-credential values in public surfaces', async () => {
+        mockInputs({ summary: 'true', 'comment-pr': 'off' });
+        await Reporter.report({ ...inputs, additionalArguments: '/p:BlockOnPossibleDataLoss=false /v:Version="1.2.3"' }, {});
+        const markdown = (core.summary.addRaw as jest.Mock).mock.calls[0][0];
+        expect(markdown).toContain('/p:BlockOnPossibleDataLoss=false');
+        expect(markdown).not.toContain('[redacted]');
+    });
+
     it('falls back to the default when the summary value is unrecognized', async () => {
         mockInputs({ summary: 'yes', 'comment-pr': 'off' });
 

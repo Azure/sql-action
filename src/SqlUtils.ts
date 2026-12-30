@@ -1,5 +1,6 @@
 import * as core from "@actions/core";
 import * as exec from '@actions/exec';
+import { isIP } from 'net';
 import Constants from "./Constants";
 import SqlConnectionConfig from "./SqlConnectionConfig";
 
@@ -91,12 +92,9 @@ export default class SqlUtils {
      * Returns the IP address if found, otherwise undefined.
      */
     private static parseErrorForIpAddress(errorMessage: string): string | undefined {
-        let ipAddress: string | undefined;
-        const ipAddresses = errorMessage.match(Constants.ipv4MatchPattern);
-        if (!!ipAddresses) {
-            ipAddress = ipAddresses[0];      
-        }
-        return ipAddress;
+        const match = Constants.azureSqlFirewallIpPattern.exec(errorMessage);
+        const ipAddress = match?.[1];
+        return ipAddress && isIP(ipAddress) === 4 && ipAddress !== '0.0.0.0' ? ipAddress : undefined;
     }
 
     /**

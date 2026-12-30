@@ -103,7 +103,13 @@ export default class AzureSqlAction {
         let sqlPackagePath = await AzureSqlActionHelper.getSqlPackagePath(inputs);
         const args = this._getSqlPackageArguments(inputs);
 
-        await execTool(sqlPackagePath, args);
+        await execTool(sqlPackagePath, args, {
+            silent: true,
+            listeners: {
+                stdout: data => process.stdout.write(data),
+                stderr: data => process.stderr.write(data)
+            }
+        });
 
         console.log(`Successfully executed action ${SqlPackageAction[inputs.sqlpackageAction]} on target database.`);
     }
