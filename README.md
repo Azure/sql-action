@@ -157,6 +157,10 @@ sql-action supports passing arguments to SqlPackage, go-sqlcmd, and dotnet build
 - **go-sqlcmd**: go-sqlcmd parameters are passed to the go-sqlcmd utility from the `arguments` property. This enables SQLCMD variables `-v` to be passed  to scripts as seen in the [go-sqlcmd documentation](https://learn.microsoft.com/sql/tools/sqlcmd/sqlcmd-utility?tabs=go%2Cwindows). Note: sql-action uses go-sqlcmd for SQL script deployments, which contains some breaking changes from the ODBC-based sqlcmd utility.
 - **dotnet build**: dotnet build options are passed to the SQL project build step from the `build-arguments` property. More information on options is available in the [dotnet build documentation](https://docs.microsoft.com/dotnet/core/tools/dotnet-build#options).
 
+Use double quotes for argument values that contain spaces, for example `arguments: '-v DbName="My Database"'` or `build-arguments: '--output "build output"'`. File paths supplied through `path` are passed as individual values; do not add shell quoting to the input itself.
+
+Credential-bearing options in `arguments` are redacted from job summaries and pull request comments. Prefer GitHub secrets for credentials and avoid putting them in workflow source.
+
 ### Environments
 
 sql-action is supported on both Windows and Linux environments.  The [default images](https://github.com/actions/virtual-environments) include the prerequisites:
@@ -177,6 +181,7 @@ If you *can* use the option [Allow Azure Services and resources to access this s
 
 If you *cannot* use the aforementioned option on Azure SQL Database, the action can automatically add and remove a [SQL server firewall rule](https://docs.microsoft.com/azure/sql-database/sql-database-server-level-firewall-rule) specific to the GitHub Action runner's IP address. Without the firewall rule, the runner cannot communicate with Azure SQL Database. Read more about this in the [connection](CONNECTION.md) guide.
 
+The action only creates a rule when Azure SQL explicitly reports that the client IP is denied; unrelated connection errors do not open a firewall rule.
 
 #### Azure Credentials for Login (quickstart)
 

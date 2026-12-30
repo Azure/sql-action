@@ -2,9 +2,11 @@ import * as os from 'os';
 import * as path from 'path';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
+import { argStringToArray } from '@actions/exec/lib/toolrunner';
 import uuidV4 from 'uuid/v4';
 
 import AzureSqlActionHelper from './AzureSqlActionHelper';
+import { execTool, literalFilePath, sqlcmdInputFile } from './CommandLineUtils';
 import DotnetUtils from './DotnetUtils';
 import Constants from './Constants';
 import SqlConnectionConfig from './SqlConnectionConfig';
@@ -99,9 +101,15 @@ export default class AzureSqlAction {
     private async _executeDacpacAction(inputs: IDacpacActionInputs) {
         core.debug('Begin executing sqlpackage');
         let sqlPackagePath = await AzureSqlActionHelper.getSqlPackagePath(inputs);
-        let sqlPackageArgs = this._getSqlPackageArguments(inputs);
+        const args = this._getSqlPackageArguments(inputs);
 
-        await exec.exec(`"${sqlPackagePath}" ${sqlPackageArgs}`);
+        await execTool(sqlPackagePath, args, {
+            silent: true,
+            listeners: {
+                stdout: data => process.stdout.write(data),
+                stderr: data => process.stderr.write(data)
+            }
+        });
 
         console.log(`Successfully executed action ${SqlPackageAction[inputs.sqlpackageAction]} on target database.`);
     }
@@ -109,13 +117,13 @@ export default class AzureSqlAction {
     private async _executeSqlFile(inputs: IActionInputs) {
         core.debug('Begin executing sql script');
 
-        const { command, env } = SqlUtils.buildSqlCmdCallWithConnectionInfo(inputs.connectionConfig);
-        let sqlcmdCall = `${command} -i "${inputs.filePath}"`;
+        const { command, args, env } = SqlUtils.buildSqlCmdCallWithConnectionInfo(inputs.connectionConfig);
+        args.push('-i', sqlcmdInputFile(inputs.filePath));
         if (!!inputs.additionalArguments) {
-            sqlcmdCall += ` ${inputs.additionalArguments}`;
+            args.push(...argStringToArray(inputs.additionalArguments));
         }
 
-        await exec.exec(sqlcmdCall, [], { env });
+        await exec.exec(command, args, { env });
         
         console.log(`Successfully executed SQL file on target database.`);
     }
@@ -138,24 +146,23 @@ export default class AzureSqlAction {
             outputDir = path.join(path.dirname(inputs.filePath), "bin", configuration);
         }
 
-        await exec.exec(`dotnet build "${inputs.filePath}" -p:NetCoreBuild=true ${additionalBuildArguments}`);
+        await exec.exec('dotnet', ['build', literalFilePath(inputs.filePath), '-p:NetCoreBuild=true', ...argStringToArray(additionalBuildArguments)]);
 
         const dacpacPath = path.join(outputDir, projectName + Constants.dacpacExtension);
         console.log(`Successfully built database project to ${dacpacPath}`);
         return dacpacPath;
     }
 
-    private _getSqlPackageArguments(inputs: IDacpacActionInputs) {
-        let args = '';
+    private _getSqlPackageArguments(inputs: IDacpacActionInputs): string[] {
+        const args = [`/Action:${SqlPackageAction[inputs.sqlpackageAction]}`, `/TargetConnectionString:${inputs.connectionConfig.ConnectionString}`];
 
         switch (inputs.sqlpackageAction) {
             case SqlPackageAction.Publish: 
             case SqlPackageAction.Script:
             case SqlPackageAction.DeployReport:
-                args += `/Action:${SqlPackageAction[inputs.sqlpackageAction]} /TargetConnectionString:"${inputs.connectionConfig.EscapedConnectionString}" /SourceFile:"${inputs.filePath}"`;
+                args.push(`/SourceFile:${inputs.filePath}`);
                 break;
             case SqlPackageAction.DriftReport:
-                args += `/Action:${SqlPackageAction[inputs.sqlpackageAction]} /TargetConnectionString:"${inputs.connectionConfig.EscapedConnectionString}"`;
                 break;
 
             default:
@@ -163,11 +170,11 @@ export default class AzureSqlAction {
         }
 
         if (inputs.captureDeploymentReport === true && inputs.sqlpackageAction === SqlPackageAction.Publish) {
-            args += this._getDeploymentReportArguments(inputs.additionalArguments);
+            args.push(...this._getDeploymentReportArguments(inputs.additionalArguments));
         }
 
         if (!!inputs.additionalArguments) {
-            args += ' ' + inputs.additionalArguments;
+            args.push(...argStringToArray(inputs.additionalArguments));
         }
 
         return args;
@@ -179,38 +186,37 @@ export default class AzureSqlAction {
      * path the caller already supplied via additionalArguments is respected and
      * reused rather than overridden.
      */
-    private _getDeploymentReportArguments(additionalArguments?: string): string {
-        let args = '';
+    private _getDeploymentReportArguments(additionalArguments?: string): string[] {
+        const args: string[] = [];
 
-        const userReportPath = this._extractSqlPackageArgument(additionalArguments, 'DeployReportPath');
-        const userScriptPath = this._extractSqlPackageArgument(additionalArguments, 'DeployScriptPath');
+        const userArgs = argStringToArray(additionalArguments ?? '');
+        const userReportPath = this._extractSqlPackageArgument(userArgs, 'DeployReportPath');
+        const userScriptPath = this._extractSqlPackageArgument(userArgs, 'DeployScriptPath');
 
         this._deploymentReportPath = userReportPath ?? this._generateArtifactPath('deployment-report', '.xml');
         this._deploymentScriptPath = userScriptPath ?? this._generateArtifactPath('deployment-script', '.sql');
 
         if (!userReportPath) {
-            args += ` /DeployReportPath:"${this._deploymentReportPath}"`;
+            args.push(`/DeployReportPath:${this._deploymentReportPath}`);
         }
         if (!userScriptPath) {
-            args += ` /DeployScriptPath:"${this._deploymentScriptPath}"`;
+            args.push(`/DeployScriptPath:${this._deploymentScriptPath}`);
         }
 
         return args;
     }
 
     /**
-     * Extracts the value of a SqlPackage "/Name:value" argument from an argument
-     * string, supporting quoted and unquoted values. Returns undefined if absent.
+     * Extracts the value of a SqlPackage "/Name:value" argument from tokenized arguments.
      */
-    private _extractSqlPackageArgument(args: string | undefined, name: string): string | undefined {
-        if (!args) {
-            return undefined;
+    private _extractSqlPackageArgument(args: string[], name: string): string | undefined {
+        const prefix = `/${name}:`;
+        for (const arg of args) {
+            if (arg.toLowerCase().startsWith(prefix.toLowerCase())) {
+                return arg.substring(prefix.length);
+            }
         }
-        const match = new RegExp(`/${name}:(?:"([^"]*)"|(\\S+))`, 'i').exec(args);
-        if (!match) {
-            return undefined;
-        }
-        return match[1] ?? match[2];
+        return undefined;
     }
 
     /**

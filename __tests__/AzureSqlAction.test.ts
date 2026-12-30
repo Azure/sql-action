@@ -1,17 +1,22 @@
 import * as path from 'path';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
+import { argStringToArray } from '@actions/exec/lib/toolrunner';
+import * as commandLine from '../src/CommandLineUtils';
 import AzureSqlAction, { IBuildAndPublishInputs, IDacpacActionInputs, ActionType, SqlPackageAction, IActionInputs } from "../src/AzureSqlAction";
 import AzureSqlActionHelper from "../src/AzureSqlActionHelper";
 import DotnetUtils from '../src/DotnetUtils';
 import SqlConnectionConfig from '../src/SqlConnectionConfig';
 import Constants from '../src/Constants';
 
-describe('AzureSqlAction tests', () => {
-    afterEach(() => {
-        jest.restoreAllMocks();
-    });
+beforeEach(() => {
+    jest.spyOn(commandLine, 'execTool').mockImplementation((command, args, options) =>
+        options === undefined ? exec.exec(command, args) : exec.exec(command, args, options));
+});
 
+afterEach(() => jest.restoreAllMocks());
+
+describe('AzureSqlAction tests', () => {
     describe('validate sqlpackage calls for DacpacAction', () => {
         const inputs = [
             ['Publish', '/TargetTimeout:20'],
@@ -33,11 +38,12 @@ describe('AzureSqlAction tests', () => {
             expect(getSqlPackagePathSpy).toHaveBeenCalledTimes(1);
             expect(execSpy).toHaveBeenCalledTimes(1);
 
-            if (actionName == 'DriftReport') {
-                expect(execSpy).toHaveBeenCalledWith(`"SqlPackage.exe" /Action:${actionName} /TargetConnectionString:"${inputs.connectionConfig.EscapedConnectionString}" ${sqlpackageArgs}`);
-            } else {
-                expect(execSpy).toHaveBeenCalledWith(`"SqlPackage.exe" /Action:${actionName} /TargetConnectionString:"${inputs.connectionConfig.EscapedConnectionString}" /SourceFile:"${inputs.filePath}" ${sqlpackageArgs}`);
+            const expectedArgs = [`/Action:${actionName}`, `/TargetConnectionString:${inputs.connectionConfig.ConnectionString}`];
+            if (actionName !== 'DriftReport') {
+                expectedArgs.push(`/SourceFile:${inputs.filePath}`);
             }
+            expectedArgs.push(...argStringToArray(sqlpackageArgs));
+            expect(execSpy).toHaveBeenCalledWith('SqlPackage.exe', expectedArgs, expect.objectContaining({ silent: true }));
         });
     });
 
@@ -60,8 +66,7 @@ describe('AzureSqlAction tests', () => {
 
             const result = await action.execute();
 
-            expect(execSpy).toHaveBeenCalledWith(expect.stringContaining('/DeployReportPath:'));
-            expect(execSpy).toHaveBeenCalledWith(expect.stringContaining('/DeployScriptPath:'));
+            expect(execSpy.mock.calls[0][1]).toEqual(expect.arrayContaining([expect.stringMatching(/^\/DeployReportPath:/), expect.stringMatching(/^\/DeployScriptPath:/)]));
             expect(result.reportPath).toBeDefined();
             expect(result.scriptPath).toBeDefined();
         });
@@ -73,7 +78,7 @@ describe('AzureSqlAction tests', () => {
 
             const result = await action.execute();
 
-            expect(execSpy).toHaveBeenCalledWith(expect.not.stringContaining('/DeployReportPath:'));
+            expect(execSpy.mock.calls[0][1]).not.toEqual(expect.arrayContaining([expect.stringMatching(/^\/DeployReportPath:/)]));
             expect(result.reportPath).toBeUndefined();
             expect(result.scriptPath).toBeUndefined();
         });
@@ -86,8 +91,8 @@ describe('AzureSqlAction tests', () => {
             const result = await action.execute();
 
             expect(result.reportPath).toBe('custom.xml');
-            const command = execSpy.mock.calls[0][0] as string;
-            expect(command.match(/\/DeployReportPath:/g)).toHaveLength(1);
+            const args = execSpy.mock.calls[0][1]!;
+            expect(args.filter(arg => arg.startsWith('/DeployReportPath:'))).toEqual(['/DeployReportPath:custom.xml']);
         });
 
         it('does not inject capture arguments for a non-Publish action', async () => {
@@ -99,7 +104,7 @@ describe('AzureSqlAction tests', () => {
 
             const result = await action.execute();
 
-            expect(execSpy).toHaveBeenCalledWith(expect.not.stringContaining('/DeployReportPath:'));
+            expect(execSpy.mock.calls[0][1]).not.toEqual(expect.arrayContaining([expect.stringMatching(/^\/DeployReportPath:/)]));
             expect(result.reportPath).toBeUndefined();
         });
     });
@@ -113,6 +118,18 @@ describe('AzureSqlAction tests', () => {
 
         expect(await action.execute().catch(() => null)).rejects;
         expect(getSqlPackagePathSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('suppresses raw SqlPackage command logging while forwarding its output', async () => {
+        const inputs = getInputs(ActionType.DacpacAction) as IDacpacActionInputs;
+        jest.spyOn(AzureSqlActionHelper, 'getSqlPackagePath').mockResolvedValue('SqlPackage.exe');
+        const execSpy = jest.spyOn(exec, 'exec').mockResolvedValue(0);
+        await new AzureSqlAction(inputs).execute();
+
+        const options = execSpy.mock.calls[0][2]!;
+        expect(options.silent).toBe(true);
+        expect(options.listeners?.stdout).toEqual(expect.any(Function));
+        expect(options.listeners?.stderr).toEqual(expect.any(Function));
     });
 
     describe('sql script action tests for different auth types', () => {
@@ -135,7 +152,7 @@ describe('AzureSqlAction tests', () => {
             await action.execute();
     
             expect(execSpy).toHaveBeenCalledTimes(1);
-            expect(execSpy).toHaveBeenCalledWith(`"${sqlcmdExe}" ${expectedSqlCmdCall}`, [], expect.any(Object));
+            expect(execSpy).toHaveBeenCalledWith(sqlcmdExe, argStringToArray(expectedSqlCmdCall), expect.any(Object));
             expect(exportVariableSpy).not.toHaveBeenCalled();
             const env = execSpy.mock.calls[0][2]!.env!;
             expect(env).not.toBe(process.env);
@@ -161,7 +178,7 @@ describe('AzureSqlAction tests', () => {
             await action.execute();
     
             expect(execSpy).toHaveBeenCalledTimes(1);
-            expect(execSpy).toHaveBeenCalledWith(`"${sqlcmdExe}" ${expectedSqlCmdCall}`, [], expect.any(Object));
+            expect(execSpy).toHaveBeenCalledWith(sqlcmdExe, argStringToArray(expectedSqlCmdCall), expect.any(Object));
         })
     });
 
@@ -198,12 +215,13 @@ describe('AzureSqlAction tests', () => {
             expect(findArgumentSpy).toHaveBeenCalledTimes(2);
             expect(getSqlPackagePathSpy).toHaveBeenCalledTimes(1);
             expect(execSpy).toHaveBeenCalledTimes(2);
-            expect(execSpy).toHaveBeenNthCalledWith(1, `dotnet build "./TestProject.sqlproj" -p:NetCoreBuild=true --verbose --test "test value"`);
-            if (actionName === 'DriftReport') {
-                expect(execSpy).toHaveBeenNthCalledWith(2, `"SqlPackage.exe" /Action:${actionName} /TargetConnectionString:"${inputs.connectionConfig.EscapedConnectionString}" ${sqlpackageArgs}`);
-            } else {
-                expect(execSpy).toHaveBeenNthCalledWith(2, `"SqlPackage.exe" /Action:${actionName} /TargetConnectionString:"${inputs.connectionConfig.EscapedConnectionString}" /SourceFile:"${expectedDacpac}" ${sqlpackageArgs}`);
+            expect(execSpy).toHaveBeenNthCalledWith(1, 'dotnet', ['build', './TestProject.sqlproj', '-p:NetCoreBuild=true', '--verbose', '--test', 'test value']);
+            const expectedArgs = [`/Action:${actionName}`, `/TargetConnectionString:${inputs.connectionConfig.ConnectionString}`];
+            if (actionName !== 'DriftReport') {
+                expectedArgs.push(`/SourceFile:${expectedDacpac}`);
             }
+            expectedArgs.push(...argStringToArray(sqlpackageArgs));
+            expect(execSpy).toHaveBeenNthCalledWith(2, 'SqlPackage.exe', expectedArgs, expect.objectContaining({ silent: true }));
         });
     });
 
@@ -226,7 +244,7 @@ describe('AzureSqlAction tests', () => {
         const getSqlPackagePathSpy = jest.spyOn(AzureSqlActionHelper, 'getSqlPackagePath').mockResolvedValue('SqlPackage.exe');
         const execSpy = jest.spyOn(exec, 'exec').mockImplementation((commandLine) => {
             // Mock implementation where dotnet build is successful but fails the SqlPackage publish 
-            if (commandLine.indexOf('dotnet build') >= 0) {
+            if (commandLine === 'dotnet') {
                 return Promise.resolve(0);
             } else {
                 return Promise.reject(1);
@@ -264,7 +282,8 @@ describe('validate connection string escaping in sqlpackage commands', () => {
         await action.execute();
 
         expect(getSqlPackagePathSpy).toHaveBeenCalled();
-        expect(execSpy).toHaveBeenCalledWith(`"SqlPackage.exe" /Action:Publish /TargetConnectionString:"${escapedConnectionString}" /SourceFile:"./TestPackage.dacpac" /TargetTimeout:20`);
+        expect(inputs.connectionConfig.EscapedConnectionString).toBe(escapedConnectionString);
+        expect(execSpy).toHaveBeenCalledWith('SqlPackage.exe', ['/Action:Publish', `/TargetConnectionString:${inputConnectionString}`, '/SourceFile:./TestPackage.dacpac', '/TargetTimeout:20'], expect.objectContaining({ silent: true }));
     });
 });
 

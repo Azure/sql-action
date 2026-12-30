@@ -58,7 +58,15 @@ export default class SqlConnectionConfig {
     }
 
     /**
-     * Returns the connection string escaped by double quotes.
+     * Returns the original connection string, including any quoting required by its own grammar.
+     */
+    public get ConnectionString(): string {
+        return this._rawConnectionString;
+    }
+
+    /**
+     * Legacy representation for callers that interpolate it inside a quoted command line.
+     * Use ConnectionString when passing it as a separate process argument.
      */
     public get EscapedConnectionString() : string {
         let result = '';
@@ -114,13 +122,39 @@ export default class SqlConnectionConfig {
      * Mask sensitive parts of the connection settings so they don't show up in the Github logs.
      */
     private _maskSecrets(): void {
+        const secrets = new Set<string>();
+        secrets.add(this._rawConnectionString);
+        secrets.add(this.EscapedConnectionString);
         // User ID could be client ID in some authentication types
         if (this.UserId) {
-            core.setSecret(this.UserId);
+            secrets.add(this.UserId);
         }
 
         if (this.Password) {
-            core.setSecret(this.Password);
+            secrets.add(this.Password);
+        }
+
+        // The original representation can contain doubled quotes and is also printed by command logging.
+        for (const match of this._rawConnectionString.matchAll(Constants.connectionStringParserRegex)) {
+            if (!match.groups) {
+                continue;
+            }
+            const key = match.groups.key.trim().toLowerCase();
+            if (key === 'user' || key === 'user id' || key === 'uid' || key === 'password' || key === 'pwd') {
+                const value = match.groups.val.trim();
+                if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+                    secrets.add(value.slice(1, -1));
+                }
+            }
+        }
+        for (const secret of Array.from(secrets)) {
+            if (secret) {
+                core.setSecret(secret);
+                if (secret.includes('"') || secret.includes('\\')) {
+                    core.setSecret(secret.replace(/\\+(?=")|"/g, match => match === '"' ? '\\"' : match + match));
+                    core.setSecret(secret.replace(/[\\"]/g, '\\$&'));
+                }
+            }
         }
     }
 

@@ -52,5 +52,13 @@ describe('FirewallManager tests', () => {
         expect(addFirewallRuleSpy).not.toHaveBeenCalled();
         expect(removeFirewallRuleSpy).not.toHaveBeenCalled();
     });
+
+    it('rejects invalid and wildcard client addresses without calling Azure', async () => {
+        const addFirewallRuleSpy = jest.spyOn(azureSqlResourceManager, 'addFirewallRule');
+        for (const ip of ['0.0.0.0', '1.2.3.999', '::1']) {
+            await expect(firewallManager.addFirewallRule(ip)).rejects.toThrow('valid client IPv4 address');
+        }
+        expect(addFirewallRuleSpy).not.toHaveBeenCalled();
+    });
     
 })

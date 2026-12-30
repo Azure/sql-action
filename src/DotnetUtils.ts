@@ -1,38 +1,36 @@
+import { argStringToArray } from '@actions/exec/lib/toolrunner';
+
 export default class DotnetUtils {
 
     /***
      * Parses the string input as command line arguments, returns an object where 
      * keys are argument name and values are argument values.
      * - Assumes the string is a properly formatted list of arguments, where name/value pairs
-     * are separated by spaces and values with spaces are enclosed by single or double quotes.
+     * are separated by spaces and values with spaces are enclosed by double quotes.
      * - Dashes are preserved in the param names.
-     * - Enclosing quotes are preserved in the param values.
+     * - Enclosing quotes are removed from the param values.
      * - Params without values (ex. --verbose) are assigned undefined.
      * 
-     * Example input: -o "output file" -c configuration -v 'm' --force
+     * Example input: -o "output file" -c configuration -v "m" --force
      * Returns: { "-o":"output file", "-c":"configuration", "-v":"m", "--force":undefined }
      */
     public static async parseCommandArguments(args: string): Promise<object> {
-        let dictionary = {};
-
-        // Regex matches dotnet build parameters: https://docs.microsoft.com/dotnet/core/tools/dotnet-build
-        // \-\-?[A-Za-z\-]+     Parameter name, may have 1 or 2 dashes. Ex: -o, --verbose
-        // (?:$|\s+)            End of line or whitespace separating param name and value
-        // (?:[^\s"'\-]+        Param value, anything that's not a whitespace, ", ', or -
-        //   |"[^"]*"|'[^']*')    ... or anything enclosed in either " or '
-        const matches = args.match(/(\-\-?[A-Za-z\-]+(?:$|\s+)(?:[^\s"'\-]+|"[^"]*"|'[^']*')?)/g);
-        matches?.forEach(match => {
-            const whitespaceIndex = match.trim().indexOf(' ');
-            if (whitespaceIndex >= 0) {
-                // match is in the format of -paramName "param value"
-                const paramName = match.substring(0, whitespaceIndex);
-                const paramValue = match.substring(whitespaceIndex).trim();
-                dictionary[paramName] = paramValue;
-            } else {
-                // match is only the param name with no value. Ex: --force, --verbose
-                dictionary[match] = undefined;
+        const dictionary = {};
+        const tokens = argStringToArray(args);
+        for (let i = 0; i < tokens.length; i++) {
+            const option = /^--?[A-Za-z-]+(?:=(.*))?$/.exec(tokens[i]);
+            if (!option) {
+                continue;
             }
-        });
+            const name = option[0].split('=')[0];
+            if (option[1] !== undefined) {
+                dictionary[name] = option[1];
+            } else if (i + 1 < tokens.length && !tokens[i + 1].startsWith('-')) {
+                dictionary[name] = tokens[++i];
+            } else {
+                dictionary[name] = undefined;
+            }
+        }
 
         return dictionary;
     }

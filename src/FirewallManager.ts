@@ -1,4 +1,5 @@
 import * as core from '@actions/core';
+import { isIP } from 'net';
 import AzureSqlResourceManager, { FirewallRule } from './AzureSqlResourceManager';
 
 export default class FirewallManager {
@@ -10,6 +11,9 @@ export default class FirewallManager {
         if (!ipAddress) {
             core.debug(`Client has access to Sql server. Skip adding firewall exception.`);
             return;
+        }
+        if (isIP(ipAddress) !== 4 || ipAddress === '0.0.0.0') {
+            throw new Error('Cannot add a firewall rule without a valid client IPv4 address.');
         }
         console.log(`Client does not have access to server. Adding firewall exception for client's IP address.`);
         this._firewallRule = await this._resourceManager.addFirewallRule(ipAddress, ipAddress);
